@@ -1,0 +1,43 @@
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag for the build release in this repo
+        required: true
+        default: build-0.3.1
+      run_id:
+        description: Run id that holds the ajaza-apk artifact
+        required: true
+        default: "50255139301"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Take the APK out of the build run
+        uses: actions/download-artifact@v4
+        with:
+          name: ajaza-0.3.1-apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out
+
+      - name: Check it before it goes anywhere
+        run: |
+          set -euo pipefail
+          ls -l out
+          sha256sum out/ajaza-0.3.1.apk
+
+      - name: Create the build release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ inputs.tag }}" out/ajaza-0.3.1.apk \
+            --title "Ajaza 0.3.1 build" \
+            --notes "Build of Ajaza 0.3.1 (versionCode 19)."
