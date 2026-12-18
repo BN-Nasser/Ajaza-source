@@ -12,6 +12,7 @@ import { finishedPeriods, netAdjustment } from '../engine/history.ts';
 import { quoteForDay } from '../quotes/pick.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { pickDate } from '../ui/DateField.tsx';
+import { UpdateScreen } from './UpdateScreen.tsx';
 import { SURAH_AR, SURAH_EN } from '../quotes/surahs.ts';
 import { monthsDays } from '../engine/span.ts';
 import { ramadanAround } from '../calendar/ramadan.ts';
@@ -31,6 +32,7 @@ export function HomeScreen() {
   } = useApp();
   const [pick, setPick] = useState<number | null>(null);
   const [dateMsg, setDateMsg] = useState<string | null>(null);
+  const [showUpdates, setShowUpdates] = useState(false);
   const a = useAlign();
   const n = useNum();
   const digits = (v: number | string, _ar?: boolean) => n(v);
@@ -79,6 +81,7 @@ export function HomeScreen() {
   };
 
   return (
+    <>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <View style={s2.top}>
         <View style={s2.brand}>
@@ -96,7 +99,7 @@ export function HomeScreen() {
           </Pressable>
           {hasUpdate ? (
             up.state === 'downloading' || up.state === 'verifying' ? (
-              <Pressable onPress={() => void up.install()} style={s2.updPill} accessibilityLabel={t(lang, 'updateAvail')}>
+              <Pressable onPress={() => setShowUpdates(true)} style={s2.updPill} accessibilityLabel={t(lang, 'updateAvail')}>
                 <Svg width={22} height={22}>
                   <Circle cx={11} cy={11} r={MINI_R} stroke={colors.surfaceAlt} strokeWidth={2.5} fill="none" />
                   <Circle
@@ -114,7 +117,7 @@ export function HomeScreen() {
                 <Text style={s2.updPct}>{Math.round((up.state === 'verifying' ? 1 : up.progress) * 100)}%</Text>
               </Pressable>
             ) : (
-              <Pressable onPress={() => void up.install()} style={s2.upd} accessibilityLabel={t(lang, 'updateAvail')}>
+              <Pressable onPress={() => setShowUpdates(true)} style={s2.upd} accessibilityLabel={t(lang, 'updateAvail')}>
                 <Icon name="download" color={colors.leave} size={20} />
                 {up.state === 'available' ? <View style={s2.dot} /> : null}
               </Pressable>
@@ -409,6 +412,8 @@ export function HomeScreen() {
         ) : null}
       </Card>
     </ScrollView>
+    <UpdateScreen visible={showUpdates} onClose={() => setShowUpdates(false)} />
+    </>
   );
 }
 

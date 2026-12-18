@@ -14,6 +14,7 @@ import { Card, Chip, Label, Value, common, useAlign, useNum } from '../ui/common
 import { DateField, NumberStepper } from '../ui/DateField.tsx';
 import { VERSION_NAME } from '../version.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { UpdateScreen } from './UpdateScreen.tsx';
 import { planSummary } from '../share/summary.ts';
 import { planIcs } from '../share/ics.ts';
 import { shareTextFile } from '../share/files.ts';
@@ -29,6 +30,7 @@ export function SettingsScreen() {
   );
 
   const [msg, setMsg] = useState('');
+  const [showUpdates, setShowUpdates] = useState(false);
   const [denied, setDenied] = useState(false);
   const [restoreText, setRestoreText] = useState('');
 
@@ -233,18 +235,15 @@ export function SettingsScreen() {
           <View style={s.bar}><View style={[s.barFill, { width: `${Math.round(up.progress * 100)}%` }]} /></View>
         ) : null}
         <View style={common.gap}>
-          <Chip flex={1} label={<View style={common.gap}><Icon name="refresh" color={colors.text} size={18} /><Text style={s.chipLbl}>{t(lang, 'checkUpdate')}</Text></View>} onPress={() => void up.check()} />
-          {up.state === 'available' ? (
-            <Chip flex={1} tone={colors.leave} label={<View style={common.gap}><Icon name="download" color={colors.leave} size={18} /><Text style={[s.chipLbl, { color: colors.leave }]}>{t(lang, 'downloadInstall')}</Text></View>} onPress={() => void up.install()} />
-          ) : null}
-          {up.state === 'needPermission' ? (
-            <>
-              <Chip flex={1} tone={colors.stay} label={<View style={common.gap}><Icon name="settings" color={colors.stay} size={18} /><Text style={[s.chipLbl, { color: colors.stay }]}>{t(lang, 'openSettings')}</Text></View>} onPress={() => void up.openInstallSettings()} />
-              <Chip flex={1} tone={colors.leave} label={<View style={common.gap}><Icon name="download" color={colors.leave} size={18} /><Text style={[s.chipLbl, { color: colors.leave }]}>{t(lang, 'downloadInstall')}</Text></View>} onPress={() => void up.install()} />
-            </>
-          ) : null}
+          <Chip
+            flex={1}
+            tone={up.state === 'available' || up.state === 'otaAvailable' ? colors.leave : undefined}
+            label={<View style={common.gap}><Icon name="download" color={up.state === 'available' || up.state === 'otaAvailable' ? colors.leave : colors.text} size={18} /><Text style={[s.chipLbl, up.state === 'available' || up.state === 'otaAvailable' ? { color: colors.leave } : null]}>{t(lang, 'openUpdatesLbl')}</Text></View>}
+            onPress={() => setShowUpdates(true)}
+          />
         </View>
       </Card>
+      <UpdateScreen visible={showUpdates} onClose={() => setShowUpdates(false)} />
       <View style={{ height: 20 }} />
     </ScrollView>
   );

@@ -40,6 +40,21 @@ export async function applyUpdate(
   } else {
     onProgress(1);
   }
+  return verifyAndInstall(info, uri, p, onVerifying);
+}
+
+/**
+ * Check a downloaded file against the manifest, then hand it to the installer.
+ * Split out so the update screen can drive the download itself (pause, resume) and still
+ * get the same checks at the end. A file that fails a check is deleted and never installed.
+ */
+export async function verifyAndInstall(
+  info: UpdateInfo,
+  uri: string,
+  p: UpdatePlatform,
+  onVerifying: () => void = () => {},
+): Promise<ApplyResult> {
+  if (!info.sha256) return { ok: false, reason: 'noChecksum' };
   try {
     onVerifying();
     const bytes = await p.readBytes(uri);
