@@ -1,0 +1,75 @@
+name: verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run id that holds the ajaza-apk artifact
+        required: true
+        default: "50300734886"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Take the APK out of the build run
+        uses: actions/download-artifact@v4
+        with:
+          name: ajaza-apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out
+
+      - name: Check the APK
+        run: |
+          set -uo pipefail
+          APK=out/ajaza.apk
+          BT="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
+          ls -l out
+          echo "size_bytes=$(stat -c%s "$APK")"
+          sha256sum "$APK"
+          BADGING="$("$BT/aapt2" dump badging "$APK")"
+          echo "$BADGING" | grep -E "^package: " || true
+          VC="$(printf '%s' "$BADGING" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)"
+          VN="$(printf '%s' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)"
+          echo "apk versionCode=$VC versionName=$VN"
+          echo "--- signer ---"
+          "$BT/apksigner" verify --verbose --print-certs "$APK" > /tmp/signer.txt 2>&1 || true
+          grep -E "Verifies|SHA-256 digest" /tmp/signer.txt | head -3
+          echo "--- update entries ---"
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > /tmp/m.txt 2>&1 || true
+          grep -iE "expo\.modules\.updates|u\.expo\.dev" /tmp/m.txt | sed 's/^ *//' | head -14
+          echo "--- update code ---"
+          for d in $(unzip -Z1 "$APK" | grep -E '^classes[0-9]*\.dex$'); do
+            if unzip -p "$APK" "$d" | grep -aq "expo/modules/updates"; then echo "expo-updates in $d"; fi
+          done
+          echo "--- runtime version resource id in the manifest ---"
+          cat > /tmp/rid.py <<'PY'
+          import re
+          txt = open('/tmp/m.txt', encoding='utf-8', errors='replace').read()
+          for b in txt.split('E: meta-data'):
+              if 'EXPO_RUNTIME_VERSION' in b:
+                  m = re.search(r'android:value\([^)]*\)=@(0x[0-9a-fA-F]+)', b)
+                  print(m.group(1) if m else '')
+                  break
+          PY
+          RID="$(python3 /tmp/rid.py)"
+          echo "runtime_resource=$RID"
+          "$BT/aapt2" dump resources "$APK" > /tmp/res.txt 2>&1 || true
+          echo "--- dump around the runtime resource ---"
+          grep -n -A6 "$RID" /tmp/res.txt | head -30 || true
+          echo "--- lines mentioning the version in the resource dump ---"
+          grep -n "$VN" /tmp/res.txt | head -10 || true
+          echo "--- string pool ---"
+          "$BT/aapt2" dump strings "$APK" > /tmp/str.txt 2>&1 || true
+          grep -n "$VN" /tmp/str.txt | head -10 || true
+          echo "--- hard checks ---"
+          grep -q "u.expo.dev/6d3789cc-a257-49d4-b99f-ec6b46b23c4a" /tmp/m.txt \
+            || { echo "FAIL: update URL missing"; exit 1; }
+          unzip -p "$APK" classes.dex | grep -aq "expo/modules/updates" \
+            || { echo "FAIL: expo-updates missing from classes.dex"; exit 1; }
+          echo "verify passed"
