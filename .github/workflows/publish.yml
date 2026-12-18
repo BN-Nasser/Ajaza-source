@@ -1,0 +1,53 @@
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag for the build release in this repo
+        required: true
+        default: build-0.3.2
+      run_id:
+        description: Run id that holds the ajaza-apk artifact
+        required: true
+        default: ""
+      version_name:
+        description: versionName of the build
+        required: true
+        default: "0.3.2"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Take the APK out of the build run
+        uses: actions/download-artifact@v4
+        with:
+          name: ajaza-apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out
+
+      - name: Check it before it goes anywhere
+        run: |
+          set -euo pipefail
+          ls -l out
+          sha256sum out/ajaza.apk
+          mv out/ajaza.apk "ajaza-${{ inputs.version_name }}.apk"
+          ls -l "ajaza-${{ inputs.version_name }}.apk"
+
+      - name: Create the build release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          VN: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "ajaza-$VN.apk" \
+            --repo BN-Nasser/Ajaza-source \
+            --title "Ajaza $VN build" \
+            --notes "Build of Ajaza $VN."
