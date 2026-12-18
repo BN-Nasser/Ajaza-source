@@ -1,0 +1,17 @@
+export const colors = {
+  bg: '#0A0E13',
+  surface: '#121A23',
+  surfaceAlt: '#1A2531',
+  surfaceHi: '#22303F',
+  border: '#1D2836',
+  borderHi: '#2C3B4B',
+  text: '#EAF1F8',
+  textDim: '#C3D0DC',
+  muted: '#8798AB',
+  stay: '#F5B84B',
+  leave: '#2DD4BF',
+  onAccent: '#04201C',
+  ramadan: '#A78BFA',
+  pass: '#60A5FA',
+  danger: '#F87171',
+} as const;
