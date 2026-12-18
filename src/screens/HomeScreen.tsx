@@ -30,6 +30,7 @@ export function HomeScreen() {
     setCurrentStart, setCurrentEnd, updater: up, boundary, acceptBoundary, setTab,
   } = useApp();
   const [pick, setPick] = useState<number | null>(null);
+  const [dateMsg, setDateMsg] = useState<string | null>(null);
   const a = useAlign();
   const n = useNum();
   const digits = (v: number | string, _ar?: boolean) => n(v);
@@ -220,14 +221,30 @@ export function HomeScreen() {
         {st.phase === 'in' && cur ? (
           <View>
             <View style={s2.dates}>
-              <Pressable style={s2.dateBox} onPress={() => pickDate(cur.start, (v) => setCurrentStart(v))}>
+              <Pressable
+                style={s2.dateBox}
+                onPress={() =>
+                  pickDate(cur.start, (v) => {
+                    const r = setCurrentStart(v);
+                    setDateMsg(r.ok ? null : `${t(lang, 'cantMoveStart')} ${formatDateFull(r.earliest ?? cur.start, lang, false)}`);
+                  })
+                }
+              >
                 <View style={s2.dateHead}>
                   <Text style={[s2.small, a]}>{t(lang, 'startedOn2')}</Text>
                   <Icon name="edit" color={tone} size={14} />
                 </View>
                 <Text style={[s2.dateVal, a]}>{formatDateFull(cur.start, lang, false)}</Text>
               </Pressable>
-              <Pressable style={s2.dateBox} onPress={() => pickDate(cur.end!, (v) => setCurrentEnd(v))}>
+              <Pressable
+                style={s2.dateBox}
+                onPress={() =>
+                  pickDate(cur.end!, (v) => {
+                    const r = setCurrentEnd(v);
+                    setDateMsg(r.ok ? null : `${t(lang, 'cantMoveEnd')} ${formatDateFull(r.earliest ?? cur.start, lang, false)}`);
+                  })
+                }
+              >
                 <View style={s2.dateHead}>
                   <Text style={[s2.small, a]}>{t(lang, 'endsOn2')}</Text>
                   <Icon name="edit" color={tone} size={14} />
@@ -235,6 +252,7 @@ export function HomeScreen() {
                 <Text style={[s2.dateVal, a]}>{formatDateFull(cur.end!, lang, false)}</Text>
               </Pressable>
             </View>
+            {dateMsg ? <Text style={[s2.warn, a]}>{dateMsg}</Text> : null}
             <View style={s2.adjustHead}>
               <Text style={[s2.small, a]}>{t(lang, st.kind === 'stay' ? 'adjustStay' : 'adjustLeave')}</Text>
               {net !== 0 ? (
@@ -427,6 +445,7 @@ const s2 = StyleSheet.create({
   svcMeta: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   periodBar: { marginBottom: 2 },
   small: { color: colors.muted, fontSize: 13 },
+  warn: { color: colors.danger, fontSize: 12, marginTop: -4, marginBottom: 4 },
   tiny: { color: colors.muted, fontSize: 11 },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   stateTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },

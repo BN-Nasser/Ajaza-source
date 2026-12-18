@@ -71,6 +71,34 @@ export function extendPrevious(s: Settings, log: Period[], index: number, days: 
   return adjustAt(s, log, index - 1, days);
 }
 
+export type MoveResult =
+  | { ok: true; log: Period[] }
+  /** `earliest` is the first day this end can move to and still leave the period one day long. */
+  | { ok: false; reason: 'range' | 'beforePrevious' | 'beforeStart'; earliest?: ISODate };
+
+/**
+ * Move the first day of a period. The period before it takes the change: it shrinks or grows,
+ * and every period after moves with it. A first period moves on its own and drags the rest.
+ * The previous period is never allowed to become empty, so the earliest start is the day
+ * after it began.
+ */
+export function startPeriodAt(s: Settings, log: Period[], index: number, day: ISODate): MoveResult {
+  if (index < 0 || index >= log.length) return { ok: false, reason: 'range' };
+  if (index === 0) {
+    const delta = diffDays(log[0].start, day);
+    if (delta === 0) return { ok: true, log };
+    return {
+      ok: true,
+      log: log.map((p) => ({ ...p, start: addDays(p.start, delta), ...(p.end ? { end: addDays(p.end, delta) } : {}) })),
+    };
+  }
+  const prev = log[index - 1];
+  const earliest = addDays(prev.start, 1);
+  if (diffDays(earliest, day) < 0) return { ok: false, reason: 'beforePrevious', earliest };
+  const out = endPeriodOn(s, log, index - 1, addDays(day, -1));
+  return out ? { ok: true, log: out } : { ok: false, reason: 'beforePrevious', earliest };
+}
+
 /** Finish the period at `index` on `day` (inclusive); the next one starts the day after. */
 export function endPeriodOn(s: Settings, log: Period[], index: number, day: ISODate): Period[] | null {
   const p = log[index];

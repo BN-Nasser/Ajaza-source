@@ -4,12 +4,12 @@ import { EMPTY_DATA, type AppData, type Lang, type LeaveType, type Numerals, typ
 import { store } from '../data/storage.ts';
 import { applySettings, endRunningAndStartNext, initialLog, renamePeriod, setPeriodRange } from '../data/model.ts';
 import { adjustPeriod } from '../engine/adjust.ts';
-import { addPeriod, adjustAt, resetAt, deleteLast, endPeriodOn, extendPrevious, currentIndex, settle } from '../engine/history.ts';
+import { addPeriod, adjustAt, resetAt, deleteLast, endPeriodOn, extendPrevious, currentIndex, settle, startPeriodAt } from '../engine/history.ts';
 import type { Period } from '../engine/cycle.ts';
 import { buildPlan, type Plan } from '../engine/cycle.ts';
 import { computeStats, type Stats } from '../engine/stats.ts';
 import { todayISO } from '../format.ts';
-import { addDays } from '../engine/dates.ts';
+import { addDays, diffDays } from '../engine/dates.ts';
 import { validateSettings } from '../data/validate.ts';
 import { useUpdater } from '../update/useUpdater.ts';
 import { planReminders } from '../notify/reminders.ts';
@@ -49,8 +49,9 @@ interface Ctx {
   /** Put one logged period back to its default length, wherever it sits in the log. */
   resetPeriod(index: number): boolean;
   endToday(): boolean;
-  setCurrentStart(day: string): boolean;
-  setCurrentEnd(day: string): boolean;
+  /** Move the first day of the running period. The answer says when it cannot move and how far back it can go. */
+  setCurrentStart(day: string): { ok: boolean; earliest?: string };
+  setCurrentEnd(day: string): { ok: boolean; earliest?: string };
   extendPrev(days: number): boolean;
   renamePeriodAt(index: number, name: string): boolean;
   setPeriodDates(index: number, start: string, end: string): boolean;
@@ -177,17 +178,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetCurrent: () => !!data.settings && current >= 0 && apply(resetAt(data.settings, data.log, current)),
       resetPeriod: (index) => !!data.settings && apply(resetAt(data.settings, data.log, index)),
       endToday: () => !!data.settings && current >= 0 && apply(endPeriodOn(data.settings, data.log, current, today)),
-      setCurrentEnd: (day) => !!data.settings && current >= 0 && apply(endPeriodOn(data.settings, data.log, current, day)),
+      setCurrentEnd: (day) => {
+        const st = data.settings;
+        if (!st || current < 0) return { ok: false };
+        const cur = data.log[current];
+        if (!cur) return { ok: false };
+        const out = endPeriodOn(st, data.log, current, day);
+        if (!out) return { ok: false, earliest: cur.start };
+        commit({ ...data, log: out });
+        return { ok: true };
+      },
       setCurrentStart: (day) => {
         const st = data.settings;
-        if (!st || current < 0) return false;
+        if (!st || current < 0) return { ok: false };
+        const r = startPeriodAt(st, data.log, current, day);
+        if (!r.ok) return { ok: false, earliest: r.earliest };
         if (current === 0) {
-          const next = { ...st, startDate: day };
-          if (validateSettings(next).length) return false;
-          commit({ ...data, settings: next, log: applySettings(st, next, data.log) });
-          return true;
+          // The first period carries the service start date, so the two move together.
+          const delta = diffDays(data.log[0].start, day);
+          const nextSettings = data.log[0].kind === 'stay' ? { ...st, startDate: addDays(st.startDate, delta) } : st;
+          if (validateSettings(nextSettings).length) return { ok: false };
+          commit({ ...data, settings: nextSettings, log: r.log });
+          return { ok: true };
         }
-        return apply(endPeriodOn(st, data.log, current - 1, addDays(day, -1)));
+        commit({ ...data, log: r.log });
+        return { ok: true };
       },
       extendPrev: (days) => !!data.settings && current >= 1 && apply(extendPrevious(data.settings, data.log, current, days)),
       addPast: (p) => {

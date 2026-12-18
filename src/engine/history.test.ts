@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addPeriod, adjustAt, deleteLast, endPeriodOn, extendPrevious, finishedPeriods, nextEntryDefaults, settle, currentIndex } from './history.ts';
+import { addPeriod, adjustAt, deleteLast, endPeriodOn, extendPrevious, finishedPeriods, nextEntryDefaults, settle, currentIndex, startPeriodAt } from './history.ts';
 import { buildPlan, type Period, type Settings } from './cycle.ts';
 import { validateLog } from '../data/validate.ts';
 
@@ -130,4 +130,56 @@ test('nothing is finished before the first period ends', () => {
   const plan = buildPlan(s, fresh);
   assert.deepEqual(finishedPeriods(plan, 0), []);
   assert.deepEqual(finishedPeriods(plan, -1), []);
+});
+
+test('moving a period start back shortens the one before it and drags the rest', () => {
+  const log = settle(s, fresh, '2026-12-20');
+  const r = startPeriodAt(s, log, 1, '2026-12-15');
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.log[0].end, '2026-12-14');
+  assert.equal(r.log[1].start, '2026-12-15');
+  assert.equal(r.log[1].end, undefined); // the running period keeps running
+  assert.deepEqual(validateLog(r.log), []);
+});
+
+test('a start cannot move past the day the previous period began', () => {
+  const log = settle(s, fresh, '2026-12-20');
+  const r = startPeriodAt(s, log, 1, '2026-12-03');
+  assert.equal(r.ok, false);
+  if (r.ok) return;
+  assert.equal(r.earliest, '2026-12-04');
+});
+
+test('a start can land one day into the previous period', () => {
+  const log = settle(s, fresh, '2026-12-20');
+  const r = startPeriodAt(s, log, 1, '2026-12-04');
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.log[0].end, '2026-12-03');
+  assert.equal(r.log[1].start, '2026-12-04');
+  assert.deepEqual(validateLog(r.log), []);
+});
+
+test('the first period start moves the whole log with it', () => {
+  const log = settle(s, fresh, '2026-12-20');
+  const r = startPeriodAt(s, log, 0, '2026-11-30');
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.log[0].start, '2026-11-30');
+  assert.equal(r.log[1].start, '2026-12-15');
+  assert.deepEqual(validateLog(r.log), []);
+});
+
+test('a one-day previous period still leaves one place the start can go', () => {
+  const log: Period[] = [
+    { kind: 'stay', start: '2026-11-18', end: '2026-12-16' },
+    { kind: 'leave', start: '2026-12-17', end: '2026-12-17' },
+    { kind: 'stay', start: '2026-12-18', end: '2027-01-03' },
+  ];
+  const bad = startPeriodAt(s, log, 2, '2026-12-15');
+  assert.equal(bad.ok, false);
+  if (!bad.ok) assert.equal(bad.earliest, '2026-12-18');
+  const good = startPeriodAt(s, log, 2, '2026-12-18');
+  assert.equal(good.ok, true);
 });
